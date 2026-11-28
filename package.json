@@ -1,0 +1,22 @@
+{
+  "name": "virtual-device-mcp",
+  "version": "0.1.0",
+  "description": "MCP server that drives apps and games on Android emulators, iOS / tvOS / visionOS simulators and the Mac: screenshots, touches, keys, controller, system popups, logs, video",
+  "keywords": ["mcp", "model-context-protocol", "android-emulator", "ios-simulator", "tvos", "visionos", "ui-automation", "game-testing", "playtest"],
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/Bitfaring/virtual-device-mcp.git" },
+  "homepage": "https://github.com/Bitfaring/virtual-device-mcp#readme",
+  "bugs": "https://github.com/Bitfaring/virtual-device-mcp/issues",
+  "type": "module",
+  "os": ["darwin"],
+  "engines": { "node": ">=24" },
+  "bin": { "virtual-device-mcp": "dist/cli.js" },
+  "files": ["dist", "agent", "mac", "!**/xcuserdata", "!**/*.xcuserstate", "!agent/build"],
+  "scripts": {
+    "start": "node src/server.ts",
+    "cli": "node src/cli.ts",
+    "build": "node scripts/build.mjs",
+    "prepack": "node scripts/build.mjs",
+    "test": "node --test test/"
+  }
+}

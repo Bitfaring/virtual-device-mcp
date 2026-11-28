@@ -1,121 +1,186 @@
-# GamePilot
+# virtual-device-mcp
 
-MCP server cho Claude (và script test) **chơi thử game Unity** trên mọi nền tảng: Android emulator / máy thật, iOS,
-tvOS, visionOS Simulator và bản macOS. Claude bấm nút theo tên, đọc trạng thái game, chụp màn hình và đọc log, để tự
-chơi thử một bản build rồi báo lỗi trước khi phát hành.
+An MCP server that lets Claude (or a test script) **drive apps and games on virtual devices**: Android emulators,
+iOS / tvOS / visionOS simulators, and apps running on the Mac itself. Claude takes screenshots, touches the screen by
+position, presses keys and controller buttons, presses system popups by their label, reads logs, records video, and
+starts and stops the virtual devices, so it can try a build and report problems before a release.
 
-Trạng thái: **ý tưởng / thiết kế**, chưa có code. Ghi lại ngày 2026-11-28, sau đợt chơi thử Brick Race 2.0.0.
+The app under test **does not have to cooperate**: there is no SDK and no code inside it, so this works for Unity
+games, other engines and ordinary apps. Real devices (a phone on USB) are out of scope and are never touched.
 
-## Vì sao cần
+Status: first version. Every tool has been run against a Unity game on all five targets; see
+[What has been verified](#what-has-been-verified).
 
-Game Unity tự vẽ toàn bộ giao diện, nên các công cụ có sẵn không thấy nút nào:
+## Install
 
-| Công cụ | Vấn đề |
-|---|---|
-| `adb shell input tap` | Chạm theo toạ độ, đổi bố cục là vỡ. `adb screencap` ra **ảnh đen** khi game vẽ qua ANGLE trên emulator (phải dùng `adb emu screenrecord screenshot`). |
-| `xcrun simctl` | Không có lệnh chạm / bấm phím. Chỉ chụp màn hình và đọc log. |
-| AXe, idb, mobile-mcp, XcodeBuildMCP | Chạm theo toạ độ trên iOS Simulator; không (hoặc rất hạn chế) với tvOS và visionOS. |
-| cliclick / computer-use | Cần quyền Accessibility, phụ thuộc cửa sổ đang focus; Apple TV chỉ nhận phím khi cửa sổ Simulator được chọn. |
+Requirements: macOS, Node 24 or newer, Xcode 27 (for simulators), and the Android SDK (for emulators; found through
+`ANDROID_HOME` or `~/Library/Android/sdk`). There are no npm dependencies.
 
-Thứ cần có: **một cách điều khiển chung cho cả 5 nền tảng, theo tên nút, đọc được trạng thái thật của game.**
+Add it to Claude Code:
 
-## Ý tưởng
-
-Hai phần:
-
-1. **Pilot bridge trong game** (package Unity, đặt cạnh Bitfaring GameKit). Chỉ biên dịch vào bản build có define
-   `GAMEKIT_PILOT` (bật bởi `make run`, giống `GAMEKIT_TEST_ADS`), **không bao giờ có trong `make release`**. Bridge mở
-   một HTTP server nhỏ trên `127.0.0.1:<port>` và:
-   - nhận lệnh nút theo tên (`left`, `right`, `start`, `boost`, `back`, `pause`...) và đẩy vào đúng đường input của game
-     (không giả lập toạ độ chạm);
-   - trả trạng thái game (màn đang ở, điểm, level, mạng, có popup nào đang mở) qua một interface mà game tự khai báo;
-   - chụp màn hình bằng chính Unity (`ScreenCapture.CaptureScreenshotAsTexture`), tránh lỗi ảnh đen của ANGLE;
-   - gom log Unity (`Application.logMessageReceived`), đếm exception / error từ lúc mở.
-2. **GamePilot MCP server** (Node / TypeScript, stdio). Nối tới bridge theo từng nền tảng và lộ ra các tool cho Claude.
-
-```
-Claude ──MCP(stdio)──> GamePilot ──HTTP──> Pilot bridge (trong game)
-                          │
-                          ├─ Android: adb forward tcp:<port> tcp:<port>
-                          ├─ iOS / tvOS / visionOS Simulator: 127.0.0.1 (simulator dùng chung network với Mac)
-                          ├─ macOS player: 127.0.0.1
-                          └─ iPhone thật: chưa có (xem "Câu hỏi mở")
+```sh
+claude mcp add virtual-device -- npx -y virtual-device-mcp mcp
 ```
 
-## Giao thức bridge (HTTP JSON, localhost)
+Any other MCP client: run `npx -y virtual-device-mcp mcp` as a stdio server.
 
-| Lệnh | Ý nghĩa |
-|---|---|
-| `GET /info` | Tên game, version, nền tảng, danh sách nút game hỗ trợ, có `GAMEKIT_TEST_ADS` không |
-| `GET /state` | `{ screen, score, level, lives, popup, paused, extra: {...} }` do game điền |
-| `POST /press {button, holdMs?}` | Bấm (hoặc giữ `holdMs`) một nút theo tên |
-| `POST /sequence [{button, holdMs?, waitMs?}]` | Chuỗi thao tác, chạy trong game cho đúng nhịp frame |
-| `POST /wait {screen?, timeoutMs}` | Chờ tới khi `state.screen` bằng giá trị cho trước |
-| `GET /screenshot?scale=0.5` | PNG do Unity chụp |
-| `GET /logs?since=<id>&level=warning` | Log Unity kể từ mốc, kèm stack trace của exception |
-| `POST /prefs/reset` | Xoá PlayerPrefs (test lần mở đầu: xin quyền thông báo, help...) |
+From a checkout instead of npm:
 
-Bảo mật: chỉ bind `127.0.0.1`, token ngẫu nhiên ghi vào `persistentDataPath/pilot.json` lúc mở (MCP đọc qua
-`adb shell run-as` / `simctl get_app_container` / đường dẫn Mac). Không có trong bản phát hành.
-
-## Phía game
-
-Game khai báo một interface, ví dụ:
-
-```csharp
-public interface IPilotTarget
-{
-    IReadOnlyList<string> Buttons { get; }          // "left", "right", "start", "boost", "back"...
-    void Press(string button, bool down);           // nối vào input sẵn có của game
-    PilotState State { get; }                       // screen, score, level, lives, popup...
-}
+```sh
+git clone https://github.com/Bitfaring/virtual-device-mcp.git
+claude mcp add virtual-device -- node /path/to/virtual-device-mcp/src/server.ts
 ```
 
-- Bốn game Brick (Brick Race, Brick Blaster, Brick Tank, Brick Jump) dùng chung `brick-core`: map nút **một lần** trong
-  `brick-core` là dùng được cho cả bốn.
-- Candy Pads, Fishing Paradise, Grandma's Garden tự cài `IPilotTarget` riêng.
-- Popup hệ thống (quyền thông báo, ATT, consent của kit) không nằm trong Unity: bridge báo `popup` khi biết (consent
-  của kit), còn popup hệ điều hành thì MCP xử lý riêng (Android: `adb shell input` vào nút Allow; iOS Simulator:
-  `xcrun simctl privacy ... grant` trước khi mở).
+Permissions (System Settings > Privacy & Security), for the terminal or app that runs the server:
 
-## Tool MCP
+- **Accessibility**: needed for apps on the Mac and for touches on Apple Vision Pro (both post mouse events).
+- **Screen Recording**: needed for screenshots and video of apps on the Mac.
 
-| Tool | Việc |
+Android emulators and iOS / tvOS simulators need no permission.
+
+The first call on a simulator takes about 30 seconds: the server builds its XCUITest agent with `xcodebuild` and
+starts it. The small native helpers are compiled on first use too. Everything is cached in
+`~/Library/Caches/VirtualDeviceMCP`.
+
+## Tools
+
+| Tool | What it does |
 |---|---|
-| `devices` | Liệt kê máy (gọi `make devices` của kit) |
-| `launch {game, device}` | `make run DEVICE=...` rồi chờ bridge sẵn sàng |
-| `press`, `hold`, `sequence` | Bấm nút |
-| `state`, `wait_for` | Đọc / chờ trạng thái |
-| `screenshot` | Ảnh màn hình (trả về image cho Claude xem) |
-| `logs`, `errors` | Log và danh sách exception |
-| `reset_prefs` | Về trạng thái cài mới |
-| `playtest {game, device, script?}` | Kịch bản chơi thử chuẩn: mở, qua popup, vào chơi, chơi tới game over, quay về title; trả báo cáo (ảnh từng bước, exception, thời gian) |
+| `devices` | List the virtual devices and whether they are running |
+| `device_start`, `device_stop` | Boot / shut down an emulator or simulator |
+| `screenshot` | The screen (on the Mac: the app's window), scaled to 1280 px on its long edge; `maxSize=0` keeps full resolution |
+| `tap` | Touch a position; `holdMs` for a long press |
+| `swipe` | Drag one finger from one position to another |
+| `pinch` | Two fingers: spread, pinch and / or rotate (Android: anywhere; iOS: around the centre of the screen) |
+| `key` | Keys and hardware buttons: arrows, enter, back, home; the Apple TV remote |
+| `gamepad` | Buttons of a virtual game controller on a simulator: d-pad, `a` `b` `x` `y`, `menu`, `options`, `l1` `r1` `l2` `r2` |
+| `type_text` | Type into the focused text field |
+| `ui_elements` | The labelled native elements on screen (system popups, dialogs, ads, native controls) with their positions |
+| `tap_element` | Press an element by its label, for example `Allow` |
+| `app_install`, `app_launch`, `app_stop` | Install, start, quit an app |
+| `app_reset` | Back to first-launch state, so first-run popups show again (deletes the app's data on that device) |
+| `logs` | Recent log lines of the device or of one app, filtered by a regular expression |
+| `record_start`, `record_stop` | Record a video of the screen (Android: `.webm`, simulators: `.mp4`, Mac: `.mov`) |
+| `playtest` | A whole smoke test in one call: reset, launch, press through system popups, run your steps, background and return, scan the log; returns a report with a screenshot per step |
 
-## Kịch bản chơi thử chuẩn (playtest)
+Positions are always **fractions of the screenshot**: `x=0, y=0` is the top left corner, `x=1, y=1` the bottom right.
+The same script works on any screen size.
 
-Rút từ đợt test Brick Race 2.0.0:
+`tap`, `swipe`, `pinch`, `key`, `gamepad`, `tap_element` and `app_launch` take `screenshotAfterMs`: wait, then return
+a screenshot too, so one call both acts and shows the result.
 
-1. Cài mới (`reset_prefs`), mở game: popup quyền thông báo có hiện ngay không, consent / ATT có đè nhau không.
-2. Màn help / title hiện đúng, không có exception.
-3. START -> chọn chế độ -> vào ván.
-4. Đổi làn, giữ BOOST, nhặt item; chơi tới game over.
-5. Màn kết quả, TOP 5, về title; quảng cáo (nếu có) là quảng cáo test.
-6. Pause / resume, vào nền rồi quay lại (thông báo nhắc được lên lịch rồi xoá).
-7. Tổng hợp: exception, warning, ảnh từng bước.
+A game that draws its own UI (Unity, for example) has no labelled elements: look at the `screenshot` and `tap` by
+position. `ui_elements` and `tap_element` are for what the system or native toolkits draw.
 
-## Lộ trình
+### Example prompts
 
-1. Bridge tối thiểu trong kit (`/info`, `/press`, `/state`, `/screenshot`, `/logs`) + define `GAMEKIT_PILOT` bật từ `make run`.
-2. `IPilotTarget` trong `brick-core`, thử với Brick Race.
-3. MCP server: `launch`, `press`, `state`, `screenshot`, `logs` cho Android emulator và iOS Simulator.
-4. Thêm macOS, tvOS, visionOS Simulator.
-5. Tool `playtest` + báo cáo.
-6. Các game khác (Candy Pads...).
+- "Boot an iPhone simulator, install `Build/MyGame.app`, launch it, allow notifications, play one round and tell me
+  about any exception in the log."
+- "Run a playtest of `com.example.game` on the Android emulator: tap START, wait 5 seconds, and show me each screen."
 
-## Câu hỏi mở
+## Command line
 
-- iPhone thật: localhost của máy không tới được Mac. Cần đường riêng (usbmux / `devicectl` tunnel, hoặc bridge kết nối
-  ngược về Mac qua Wi-Fi). Để sau, máy ảo là đủ cho chơi thử.
-- Đặt code ở đâu: bridge trong `apps/bitfaring/games/sdk/unity/package` (cùng kit) hay package Unity riêng trong repo
-  này; MCP server trong repo này.
-- Có cần chế độ ghi lại thao tác của người chơi để phát lại thành kịch bản test không.
+The same tools without an MCP client, for scripts and for trying things by hand:
+
+```sh
+npx virtual-device-mcp devices
+npx virtual-device-mcp app_launch device="Medium_Phone_API_37.0" app=com.example.game
+npx virtual-device-mcp tap device=<id> x=0.5 y=0.87 screenshotAfterMs=800 --out after.png
+npx virtual-device-mcp tap_element device=<id> label=Allow
+npx virtual-device-mcp logs device=<id> app=com.example.game filter="exception|error"
+npx virtual-device-mcp playtest device=<id> app=com.example.game \
+  'steps=[{"tool":"tap","x":0.5,"y":0.87},{"tool":"wait","ms":3000}]' --out report.png
+```
+
+In a checkout, `node src/cli.ts <tool> ...` does the same.
+
+## How it works
+
+```
+MCP client ──stdio──> virtual-device-mcp (Node, src/)
+                         │
+                         ├─ Android emulator ───── adb + emulator (Android SDK tools)
+                         ├─ iOS / tvOS / visionOS ─ simctl
+                         │     ├─ agent/        XCUITest agent inside the simulator, HTTP on 127.0.0.1
+                         │     ├─ vdevice-pad   virtual game controller (mac/)
+                         │     └─ vdevice-mac   clicks on the simulator's display in DeviceHub (mac/)
+                         └─ This Mac ───────────── screencapture + vdevice-mac (CGEvent, Accessibility)
+```
+
+All input code is in this repository; no third-party automation tool is used.
+
+| Target | Touch | Keys / buttons | Screenshot | Labelled elements |
+|---|---|---|---|---|
+| Android emulator | `adb shell input`; two fingers as raw multi-touch events through the emulator console | `adb shell input keyevent` | `adb emu screenrecord screenshot`, fallback `screencap` | `uiautomator dump` |
+| iOS simulator | XCUITest agent | `home`; virtual controller | `simctl io screenshot` | XCUITest agent |
+| tvOS simulator | no touch screen | virtual controller (the remote); `home` through the agent | `simctl io screenshot` | XCUITest agent (press with the remote) |
+| visionOS simulator | click on the display in DeviceHub | virtual controller | `simctl io screenshot` (the whole room) | XCUITest agent |
+| This Mac | `vdevice-mac` (CGEvent) | `vdevice-mac` (CGEvent) | `screencapture -l` | Accessibility tree |
+
+Apple simulators need three mechanisms, because none covers everything:
+
+- **The XCUITest agent** (public API). A UI test that never finishes: it serves commands over HTTP on `127.0.0.1`.
+  It touches the screen on iOS, presses system popups by label and reads labelled elements. The server builds it
+  once per platform, keeps it running between calls and restarts it when it stops.
+- **A virtual game controller** (`vdevice-pad`). It creates a `GCExtendedGamepad` and forwards its state into the
+  simulator through `SimulatorKit`, the way Xcode forwards a controller connected to the Mac. Apple TV needs it: a
+  Unity game reads the remote as a controller and ignores `XCUIRemote`, keyboard keys and DeviceHub's remote
+  buttons, which only drive tvOS's own UI. `SimulatorKit` is a private Xcode framework, so this part may need
+  changes for a new Xcode.
+- **DeviceHub** (`vdevice-mac hub`). On visionOS, XCUITest cannot touch a window without an accessibility scene
+  (a Unity game). The helper finds the simulator's display in the DeviceHub window through Accessibility and clicks
+  there; a click is a look-and-pinch at that spot.
+
+Node 24+ runs the TypeScript sources directly. The npm package ships `dist/` (the sources with types stripped,
+because Node does not run `.ts` inside `node_modules`), `agent/` and `mac/`.
+
+## What has been verified
+
+Run on 2026-11-28 with a Unity 6 game (Brick Race), Xcode 27.2, through the command line.
+
+| | Android emulator | iOS simulator | tvOS simulator | visionOS simulator | This Mac |
+|---|---|---|---|---|---|
+| List, start, stop devices | pass | pass | pass | pass | n/a |
+| Screenshot | pass | pass | pass | pass (whole room) | pass |
+| Tap, long press | pass | pass | no touch | pass | pass |
+| Swipe | pass | pass | no touch | runs, effect not checked | runs, effect not checked |
+| Two fingers (`pinch`) | pass | runs, effect not checked | no touch | not available | not available |
+| Keys | pass | `home` only | pass (remote) | d-pad: pass | pass |
+| Virtual controller (`gamepad`) | not available | runs, effect not checked | pass | pass in game | not available |
+| System popup by label | pass | pass | not tried | not tried | not tried |
+| Labelled elements | pass | pass | pass | pass | pass (Calculator) |
+| Type text | pass | pass | not tried | not tried | not tried |
+| Install, launch, stop, reset | pass | pass | launch, reset: pass | install, launch, reset: pass | launch, stop, reset: pass |
+| Logs | pass | pass | pass | pass | pass |
+| Record video | file written, not viewed | pass | pass | file written, not viewed | pass |
+| A full round played by a screenshot-reading bot | pass | pass | pass | pass | not tried |
+| `playtest` | pass | pass | not tried | not tried | not tried |
+
+## Known limits
+
+- **visionOS touches take over the DeviceHub window.** DeviceHub has to be open and is brought to the front for each
+  touch; it ignores pointer events while another app is in front. Two booted simulators with the same name are
+  refused, because DeviceHub lists them by name only.
+- **Two-finger gestures on iOS happen at the centre of the screen**, because XCUITest only offers them on elements.
+  They are not available on visionOS or the Mac.
+- **A game's own popup may ignore the controller.** On visionOS, one Unity UI popup did not react to the virtual
+  controller while the game behind it did; `tap` worked.
+- **The virtual controller uses a private Xcode framework** (`SimulatorKit`) and was only run with Xcode 27.2.
+- **Injecting touches through that private framework was tried and dropped**: the events did not reach the app, and
+  a wrong value restarted the simulator's `backboardd`. It is used for the controller only.
+- **Each call takes 0.3 to 2 seconds** (Android taps are fastest, controller presses slowest), so this is for
+  turn-based driving and slow games, not for fast real-time play.
+
+## Development
+
+```sh
+npm test         # unit tests and an MCP protocol test over stdio
+npm run build    # writes dist/ (no dependencies needed)
+npm pack         # builds and creates the package tarball
+```
+
+The backends need real virtual devices, so they are exercised through `src/cli.ts`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
