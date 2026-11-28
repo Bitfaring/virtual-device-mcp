@@ -44,6 +44,6 @@
     "cli": "node src/cli.ts",
     "build": "node scripts/build.mjs",
     "prepack": "node scripts/build.mjs",
-    "test": "node --test test/"
+    "test": "node --test \"test/*.test.ts\""
   }
 }
