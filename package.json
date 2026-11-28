@@ -1,6 +1,6 @@
 {
   "name": "virtual-device-mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "MCP server that drives apps and games on Android emulators, iOS / tvOS / visionOS simulators and the Mac: screenshots, touches, keys, controller, system popups, logs, video",
   "keywords": [
     "mcp",
