@@ -1,15 +1,56 @@
-# virtual-device-mcp
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Bitfaring/virtual-device-mcp/main/docs/banner.png" alt="One game driven on an Android emulator and on iOS, tvOS and visionOS simulators" width="840">
+</p>
 
-An MCP server that lets Claude (or a test script) **drive apps and games on virtual devices**: Android emulators,
-iOS / tvOS / visionOS simulators, and apps running on the Mac itself. Claude takes screenshots, touches the screen by
-position, presses keys and controller buttons, presses system popups by their label, reads logs, records video, and
-starts and stops the virtual devices, so it can try a build and report problems before a release.
+<h1 align="center">virtual-device-mcp</h1>
 
-The app under test **does not have to cooperate**: there is no SDK and no code inside it, so this works for Unity
-games, other engines and ordinary apps. Real devices (a phone on USB) are out of scope and are never touched.
+<p align="center">
+  <b>Let an AI agent see, touch and test your app on virtual devices.</b><br>
+  An MCP server for Android emulators, iOS / tvOS / visionOS simulators and apps on the Mac.
+</p>
 
-Status: first version. Every tool has been run against a Unity game on all five targets; see
-[What has been verified](#what-has-been-verified).
+<p align="center">
+  <a href="https://www.npmjs.com/package/virtual-device-mcp"><img src="https://img.shields.io/npm/v/virtual-device-mcp?color=2563eb" alt="npm version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-16a34a" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/node-%E2%89%A5%2024-339933" alt="Node 24 or newer">
+  <img src="https://img.shields.io/badge/platform-macOS-111827" alt="macOS">
+  <img src="https://img.shields.io/badge/dependencies-0-0ea5e9" alt="No dependencies">
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#tools">Tools</a> ·
+  <a href="#command-line">Command line</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#what-has-been-verified">Verified</a>
+</p>
+
+---
+
+Claude (or any MCP client, or a plain script) takes screenshots, touches the screen by position, presses keys and
+controller buttons, presses system popups by their label, reads logs, records video, and starts and stops the
+virtual devices itself. Point it at a build and ask it to try the app and report what breaks.
+
+- **Works with any app.** Nothing is added to the app under test: no SDK, no test hooks. Unity games, other engines
+  and ordinary apps are driven the same way.
+- **Five targets, one set of tools.** Android emulator, iOS, tvOS and visionOS simulators, and macOS apps.
+- **Positions are fractions of the screenshot**, so one script fits every screen size.
+- **System popups by name.** `tap_element label=Allow` answers a permission request.
+- **Zero dependencies.** Node, Xcode and the Android SDK you already have; everything else is in this repository.
+- **Virtual devices only.** A real phone on USB is never listed and never touched.
+
+<table>
+  <tr>
+    <td width="270"><img src="https://raw.githubusercontent.com/Bitfaring/virtual-device-mcp/main/docs/demo.gif" alt="A script playing a game on the iOS simulator through the tools" width="250"></td>
+    <td>
+      <b>A game played through the tools.</b><br><br>
+      A small script reads each <code>screenshot</code>, finds the traffic and calls <code>tap</code> to change lane,
+      on an iOS simulator. The same loop ran on an Android emulator, on Apple TV through the virtual controller, and
+      on Apple Vision Pro.<br><br>
+      <code>screenshot</code> → decide → <code>tap</code>, about 0.6 s per turn.
+    </td>
+  </tr>
+</table>
 
 ## Install
 

@@ -4,6 +4,7 @@
   "description": "MCP server that drives apps and games on Android emulators, iOS / tvOS / visionOS simulators and the Mac: screenshots, touches, keys, controller, system popups, logs, video",
   "keywords": ["mcp", "model-context-protocol", "android-emulator", "ios-simulator", "tvos", "visionos", "ui-automation", "game-testing", "playtest"],
   "license": "MIT",
+  "author": "Bitfaring (https://github.com/Bitfaring)",
   "repository": { "type": "git", "url": "git+https://github.com/Bitfaring/virtual-device-mcp.git" },
   "homepage": "https://github.com/Bitfaring/virtual-device-mcp#readme",
   "bugs": "https://github.com/Bitfaring/virtual-device-mcp/issues",
