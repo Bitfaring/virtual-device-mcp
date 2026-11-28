@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/virtual-device-mcp"><img src="https://img.shields.io/npm/v/virtual-device-mcp?color=2563eb" alt="npm version"></a>
+  <a href="https://github.com/Bitfaring/virtual-device-mcp/actions/workflows/ci.yml"><img src="https://github.com/Bitfaring/virtual-device-mcp/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-16a34a" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2024-339933" alt="Node 24 or newer">
   <img src="https://img.shields.io/badge/platform-macOS-111827" alt="macOS">
@@ -221,6 +222,17 @@ npm pack         # builds and creates the package tarball
 ```
 
 The backends need real virtual devices, so they are exercised through `src/cli.ts`.
+
+### Releasing
+
+Publishing a GitHub release publishes that version to npm (`.github/workflows/publish.yml`, through npm trusted
+publishing, so no token is stored anywhere):
+
+```sh
+npm version patch                 # or minor / major: bumps package.json, commits and tags vX.Y.Z
+git push origin main --follow-tags
+gh release create "v$(node -p "require('./package.json').version")" --generate-notes
+```
 
 ## License
 
