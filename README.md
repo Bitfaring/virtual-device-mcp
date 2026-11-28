@@ -58,11 +58,22 @@ virtual devices itself. Point it at a build and ask it to try the app and report
 Requirements: macOS, Node 24 or newer, Xcode 27 (for simulators), and the Android SDK (for emulators; found through
 `ANDROID_HOME` or `~/Library/Android/sdk`). There are no npm dependencies.
 
-Add it to Claude Code:
+Add it to Claude Code, for every project on this machine:
 
 ```sh
-claude mcp add virtual-device -- npx -y virtual-device-mcp mcp
+claude mcp add --scope user virtual-device -- npx -y virtual-device-mcp mcp
 ```
+
+`--scope` decides where the server is available:
+
+| Scope | Available in | Stored in |
+|---|---|---|
+| `user` | every project of yours on this machine | your Claude Code user settings |
+| `local` (the default when `--scope` is left out) | only the folder you ran the command in, only for you | your Claude Code user settings, under that folder's path |
+| `project` | that project, for everyone who checks it out | `.mcp.json` in the project, meant to be committed |
+
+A virtual-device server is a tool of the machine rather than of one project, so `user` is the usual choice. Use
+`project` to share it with a team working on the same app.
 
 Any other MCP client: run `npx -y virtual-device-mcp mcp` as a stdio server.
 
@@ -70,7 +81,7 @@ From a checkout instead of npm:
 
 ```sh
 git clone https://github.com/Bitfaring/virtual-device-mcp.git
-claude mcp add virtual-device -- node /path/to/virtual-device-mcp/src/server.ts
+claude mcp add --scope user virtual-device -- node /path/to/virtual-device-mcp/src/server.ts
 ```
 
 Permissions (System Settings > Privacy & Security), for the terminal or app that runs the server:
