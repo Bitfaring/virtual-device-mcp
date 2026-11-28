@@ -1,7 +1,7 @@
 import XCTest
 
 /// Virtual Device MCP's agent inside a simulator. It is a UI test that never finishes on its own: it serves commands from the
-/// Virtual Device MCP MCP server over HTTP (127.0.0.1:AGENT_PORT; simulators share the Mac's network) until it is told to stop.
+/// Virtual Device MCP server over HTTP (127.0.0.1:AGENT_PORT; simulators share the Mac's network) until it is told to stop.
 /// XCUITest is Apple's public UI automation API, so the agent can touch any app and the system's own popups.
 final class AgentUITests: XCTestCase {
     #if os(tvOS)

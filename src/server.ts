@@ -1,7 +1,11 @@
 #!/usr/bin/env node
-// Virtual Device MCP MCP server: JSON-RPC 2.0 over stdio, one message per line.
+// Virtual Device MCP server: JSON-RPC 2.0 over stdio, one message per line.
+import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { callTool, tools } from "./tools.ts";
+
+// package.json sits one level up from both src/ and dist/.
+const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
 
 const send = (message: object) => process.stdout.write(JSON.stringify(message) + "\n");
 
@@ -13,7 +17,7 @@ async function handle(message: any): Promise<void> {
       return reply({
         protocolVersion: params?.protocolVersion ?? "2025-06-18",
         capabilities: { tools: {} },
-        serverInfo: { name: "virtual-device-mcp", version: "0.1.0" },
+        serverInfo: { name: "virtual-device-mcp", version },
         instructions: "Drive games and apps on virtual devices. Call devices first, then screenshot to see the screen; tap and swipe take positions as fractions (0..1) of that screenshot. System popups: ui_elements and tap_element.",
       });
     case "ping":
