@@ -26,6 +26,9 @@ function platformOf(runtime: string): Platform | null {
 }
 
 export class AppleBackend implements Backend {
+  /** The app last launched on each simulator: touches without "app" are placed on its frame when it is landscape. */
+  private readonly frontApp = new Map<string, string>();
+
   private simctl(args: string[], opts: { allowFail?: boolean; timeoutMs?: number } = {}) {
     return run("xcrun", ["simctl", ...args], opts);
   }
@@ -206,12 +209,12 @@ export class AppleBackend implements Backend {
 
   async tap(device: Device, x: number, y: number, holdMs: number, app?: string): Promise<void> {
     if (device.platform === "visionos") return this.hub(device, ["click", String(clamp01(x, "x")), String(clamp01(y, "y")), String(holdMs)]);
-    await this.command(device, { op: "tap", x: clamp01(x, "x"), y: clamp01(y, "y"), holdMs, app: app ?? "" });
+    await this.command(device, { op: "tap", x: clamp01(x, "x"), y: clamp01(y, "y"), holdMs, app: app ?? this.frontApp.get(device.id) ?? "" });
   }
 
   async swipe(device: Device, x1: number, y1: number, x2: number, y2: number, durationMs: number, app?: string): Promise<void> {
     if (device.platform === "visionos") return this.hub(device, ["drag", ...[clamp01(x1, "x1"), clamp01(y1, "y1"), clamp01(x2, "x2"), clamp01(y2, "y2")].map(String), String(durationMs)]);
-    await this.command(device, { op: "swipe", x1: clamp01(x1, "x1"), y1: clamp01(y1, "y1"), x2: clamp01(x2, "x2"), y2: clamp01(y2, "y2"), durationMs, app: app ?? "" });
+    await this.command(device, { op: "swipe", x1: clamp01(x1, "x1"), y1: clamp01(y1, "y1"), x2: clamp01(x2, "x2"), y2: clamp01(y2, "y2"), durationMs, app: app ?? this.frontApp.get(device.id) ?? "" });
   }
 
   async pinch(device: Device, _x: number, _y: number, scale: number, rotateDeg: number, durationMs: number): Promise<string> {
@@ -255,6 +258,7 @@ export class AppleBackend implements Backend {
 
   async launch(device: Device, app: string): Promise<string> {
     const output = (await this.simctl(["launch", device.id, app])).stdout.toString().trim();
+    this.frontApp.set(device.id, app);
     return `launched ${output}`;
   }
 

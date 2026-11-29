@@ -114,6 +114,8 @@ final class AgentUITests: XCTestCase {
     }
     /// What positions are fractions of. iOS: the shell, which covers the screen. visionOS: the app's own window,
     /// because a window floats in the room and the shell's frame says nothing about where it is.
+    /// A landscape app on an iPhone whose shell stays portrait (a landscape-only game): the shell's frame is
+    /// portrait while the screenshot shows the app's interface, so positions are fractions of the app's frame there.
     private func surface(_ app: XCUIApplication?) throws -> XCUIApplication {
         #if os(visionOS)
         guard let app else { throw Failure(description: "on visionOS a touch needs \"app\": positions are fractions of that app's window, not of the screenshot of the room") }
@@ -121,6 +123,10 @@ final class AgentUITests: XCTestCase {
         return app
         #else
         try requireShellInFront()
+        if let app, app.state == .runningForeground {
+            let appSize = app.frame.size, shellSize = shell.frame.size
+            if appSize.width > 0, appSize.height > 0, (appSize.width > appSize.height) != (shellSize.width > shellSize.height) { return app }
+        }
         return shell
         #endif
     }
